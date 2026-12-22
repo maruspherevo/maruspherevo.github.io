@@ -1,0 +1,40 @@
+name: MaruSphere 24/7 AI Worker
+
+on:
+  schedule:
+    # Runs every 30 minutes (0 AI tokens spent when queue is empty)
+    - cron: '*/30 * * * *'
+  workflow_dispatch: # Lets you tap "Run workflow" manually on your phone
+
+concurrency:
+  group: marusphere-worker
+  cancel-in-progress: false
+
+jobs:
+  run-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run MaruSphere Smart AI Worker
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          OWNER_USER_ID: ${{ secrets.OWNER_USER_ID }}
+          MAX_AI_CALLS_PER_DAY: '20'
+          MAX_TASKS_PER_RUN: '3'
+          MAX_TOKENS_PER_TASK: '900'
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: node worker/run.mjs
