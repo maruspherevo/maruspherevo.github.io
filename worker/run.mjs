@@ -18,13 +18,13 @@ const PROVIDERS = {
   gemini: {
     name: 'Gemini (Free Tier)',
     key: process.env.GOOGLE_API_KEY || '',
-    model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+    model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
     dailyCap: Number(process.env.CAP_GEMINI || MAX_AI_CALLS_PER_DAY),
   },
   groq: {
     name: 'Groq (Free Tier)',
     key: process.env.GROQ_API_KEY || '',
-    model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
+    model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
     dailyCap: Number(process.env.CAP_GROQ || MAX_AI_CALLS_PER_DAY),
   },
   openrouter: {
