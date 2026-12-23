@@ -2,8 +2,8 @@ name: MaruSphere 24/7 AI Worker
 
 on:
   schedule:
-    # Runs every 30 minutes (0 AI tokens spent when queue is empty)
-    - cron: '*/30 * * * *'
+    # Runs every 5 minutes (0 AI tokens spent when queue is empty)
+    - cron: '*/5 * * * *'
   workflow_dispatch: # Lets you tap "Run workflow" manually on your phone
 
 concurrency:
