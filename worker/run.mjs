@@ -382,9 +382,66 @@ async function runWithSmartRouter(task, usageToday, finalPrompt, imageObj = null
   throw new Error(errors.length ? errors.join(' | ') : 'No compatible AI API keys configured');
 }
 
+
+function detectCategory(text = '') {
+  const s = String(text).toLowerCase();
+  if (/\b(bluetooth|ble|wifi|wi-fi|mdns|zeroconf|smartwatch|wear\s?os|nearby|p2p)\b/.test(s)) return 'connectivity_iot';
+  if (/\b(photobooth|dslrbooth|lumabooth|backdrop|rembg|upscayl|comfyui)\b/.test(s)) return 'photobooth_ai';
+  if (/\b(photoshop|lightroom|canva|figma|gimp|darktable|carousel|smugmug|immich|gallery)\b/.test(s)) return 'photo_design';
+  if (/\b(premiere|capcut|davinci|ffmpeg|reel|video)\b/.test(s)) return 'video_editing';
+  if (/\b(blender|unreal|mixamo|3d|4d|synchro)\b/.test(s)) return '3d_video';
+  if (/\b(autocad|revit|navisworks|sketchup|fusion|freecad|librecad|cad|bim|mep|civil)\b/.test(s)) return 'cad_bim';
+  if (/\b(nfpa|fire|sprinkler|elite\s?fire|alarm)\b/.test(s)) return 'fire_safety';
+  if (/\b(crypto|forex|trading|tradingview|ccxt|currency|btc|fx)\b/.test(s)) return 'trading_fx_crypto';
+  if (/\b(flutter|react\s?native|expo|tauri|electron|python|github|vscode|xcode|android|ios|iphone|app\s?dev)\b/.test(s)) return 'programming_apps';
+  if (/\b(finance|budget|tax|accounting|boq|openbb|invest|cash\s?flow)\b/.test(s)) return 'finance';
+  if (/\b(law|legal|contract|nda|compliance|lawphil|statute)\b/.test(s)) return 'law';
+  if (/\b(qr\s?code|segno)\b/.test(s)) return 'qr_delivery';
+  if (/\b(office|excel|word|powerpoint|acrobat|pdf|ms\s?project|primavera)\b/.test(s)) return 'office_docs';
+  if (/\b(habit|book|summary|leadership|negotiation|self[-\s]?dev|productivity)\b/.test(s)) return 'self_development';
+  return 'general';
+}
+
+async function saveResearchToBrain(task, resultText) {
+  const cleanTitle = String(task.title || task.prompt || 'Research Note')
+    .replace(/^\[APPROVED INTERNET RESEARCH[^\]]*\]\s*/i, '')
+    .replace(/^Research:\s*/i, '')
+    .trim()
+    .slice(0, 90);
+  const foundUrl = extractFirstUrl(resultText) || extractFirstUrl(task.prompt) || null;
+  const cat = detectCategory(`${cleanTitle} ${task.prompt} ${resultText.slice(0, 400)}`);
+
+  // Skip exact title duplicate
+  const existing = await sbRequest(
+    `marusphere_brain?title=eq.${encodeURIComponent(cleanTitle)}&select=id,title,status&limit=1`
+  );
+  if (Array.isArray(existing) && existing.length > 0) {
+    return { duplicate: true, title: existing[0].title, category: cat };
+  }
+
+  const row = {
+    owner_id: OWNER_USER_ID || task.owner_id,
+    item_type: 'reference',
+    title: cleanTitle,
+    url: foundUrl,
+    category: cat,
+    runtime: 'cloud',
+    status: 'saved',
+    recommendation: 'review',
+    summary: String(resultText || '').slice(0, 1800),
+    tags: ['research', 'auto_saved', cat, 'pdf_pending'],
+  };
+  await sbRequest('marusphere_brain', {
+    method: 'POST',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify(row),
+  });
+  return { duplicate: false, title: cleanTitle, category: cat, url: foundUrl };
+}
+
 async function main() {
   const enabledProviders = Object.entries(PROVIDERS).filter(([, p]) => Boolean(p.key)).map(([id]) => id);
-  console.log(`=== MaruSphere 24/7 Worker v2 (${getManilaStamp()}) ===`);
+  console.log(`=== MaruSphere 24/7 Worker v3 (${getManilaStamp()}) ===`);
   console.log(`Configured AI providers (${enabledProviders.length}/6): ${enabledProviders.join(', ') || 'none yet'}`);
 
   if (process.argv.includes('--dry-run')) {
@@ -394,7 +451,7 @@ async function main() {
       evaluate_link: pickProviderOrder('evaluate_link'),
       vision: pickProviderOrder('vision', true),
     });
-    console.log('Dry-run v2 OK.');
+    console.log('Dry-run v3 OK.');
     return;
   }
 
@@ -479,6 +536,18 @@ async function main() {
           outputText = saved.duplicate
             ? `Already in Brain: "${saved.existing.title}" (${saved.existing.status} / ${saved.existing.recommendation}).`
             : `Saved to Brain: "${saved.row.title}" | Status: ${saved.row.status} | Recommendation: ${saved.row.recommendation} | Reason: ${saved.row.reason}`;
+        } else if (
+          taskType === 'research' ||
+          /\[APPROVED INTERNET RESEARCH/i.test(String(task.prompt || ''))
+        ) {
+          try {
+            const savedRes = await saveResearchToBrain(task, outputText);
+            outputText += savedRes.duplicate
+              ? `\n\n📚 Already saved in Brain: "${savedRes.title}" (${savedRes.category})`
+              : `\n\n📚 Auto-Saved to Brain: "${savedRes.title}" | Category: ${savedRes.category} | Status: saved (queued for Drive PDF Librarian)` + (savedRes.url ? ` | Source: ${savedRes.url}` : '');
+          } catch (saveErr) {
+            outputText += `\n\n⚠️ Could not auto-save to Brain: ${saveErr.message}`;
+          }
         }
 
         await sbRequest(`marusphere_worker_tasks?id=eq.${encodeURIComponent(task.id)}`, {
