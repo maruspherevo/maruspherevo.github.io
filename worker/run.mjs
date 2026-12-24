@@ -172,7 +172,7 @@ async function loadImageInline(mediaUrl) {
   const res = await fetchWithTimeout(mediaUrl, { method: 'GET' });
   if (!res.ok) throw new Error(`Image fetch HTTP ${res.status}`);
   const mimeType = (res.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
-  if (!mimeType.startsWith('image/')) throw new Error(`Unsupported media type: ${mimeType}`);
+  if (!mimeType.startsWith('image/')) { console.log(`Skipping non-image media_url (${mimeType}): ${url}`); return null; }
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.byteLength > MAX_IMAGE_BYTES) throw new Error(`Image exceeds 4 MB limit (${buf.byteLength} bytes)`);
   return { mimeType, base64: buf.toString('base64') };
@@ -493,7 +493,10 @@ async function main() {
         if (brainMatches.length) console.log(`  Brain-First: found ${brainMatches.length} matching item(s).`);
 
         // 2. Load optional image for Gemini Vision
-        const imageObj = task.media_url ? await loadImageInline(task.media_url) : null;
+        let imageObj = null;
+        if (task.media_url && /^https?:\/\//i.test(task.media_url)) {
+          try { imageObj = await loadImageInline(task.media_url); } catch (e) { console.log('Skipping media_url:', e.message); }
+        }
 
         // 3. Auto Link Evaluator mode
         const taskType = String(task.task_type || 'general').toLowerCase();
