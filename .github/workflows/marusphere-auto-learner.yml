@@ -1,0 +1,32 @@
+name: MaruSphere Bot Auto-Learner
+
+on:
+  schedule:
+    # Runs once daily at 08:00 AM PHT (00:00 UTC) — gentle on free GitHub Actions minutes
+    - cron: '0 0 * * *'
+  workflow_dispatch: # Adds a manual "Run workflow" button in GitHub Actions!
+
+permissions:
+  contents: read
+
+jobs:
+  auto-learn:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run MaruSphere Bot Auto-Learner
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node worker/auto_learner.mjs
