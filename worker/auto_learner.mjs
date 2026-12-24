@@ -229,7 +229,7 @@ async function main() {
       title: title.slice(0, 120),
       prompt: summary,
       status: 'pending',
-      media_url: bestRepo ? bestRepo.url : (bestUdemy ? bestUdemy.url : null),
+      media_url: null, // Webpage URLs belong in prompt, never in image media_url
     }),
   });
 
