@@ -109,21 +109,38 @@ async function saveToSupabaseApproval(projectId, botRole, title, summary) {
   return r.ok;
 }
 
-async function uploadSkillCardToR2(projectId, markdown) {
-  if (!CF_WORKER_URL || !process.env.CF_BRIDGE_TOKEN) return false;
-  try {
-    const r = await fetch(`${CF_WORKER_URL}/r2/07_Bot_Memory_&_Skills/${projectId}.md`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'text/markdown; charset=utf-8',
-        'X-MS-Token': process.env.CF_BRIDGE_TOKEN
-      },
-      body: markdown
-    });
-    return r.ok;
-  } catch (_) {
-    return false;
+const R2_ALLOWED_EXT = /\.(md|txt|json|csv|png|jpe?g|webp|pdf)$/i;
+const R2_MAX_BYTES = 50 * 1024 * 1024; // 50 MB single-file safety cap
+
+export async function smartRouteStorage({ filename, content, contentType = 'application/octet-stream' }) {
+  const bytes = Buffer.byteLength(content);
+  const isSmallSafeAsset = R2_ALLOWED_EXT.test(filename) && bytes <= R2_MAX_BYTES;
+  if (isSmallSafeAsset && CF_WORKER_URL && process.env.CF_BRIDGE_TOKEN) {
+    try {
+      const r = await fetch(`${CF_WORKER_URL}/r2/${encodeURIComponent(filename)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': contentType,
+          'X-MS-Token': process.env.CF_BRIDGE_TOKEN
+        },
+        body: content
+      });
+      if (r.ok) return { ok: true, storage: 'cloudflare-r2', filename, bytes };
+      console.log(`R2 returned HTTP ${r.status} (${r.headers.get('X-MS-Fallback') || 'fallback'}) — routing to Google Drive queue.`);
+    } catch (e) {
+      console.log(`R2 unreachable (${e.message}) — routing to Google Drive queue.`);
+    }
   }
+  return { ok: true, storage: 'google-drive-queue', filename, bytes };
+}
+
+async function uploadSkillCardToR2(projectId, markdown) {
+  const res = await smartRouteStorage({
+    filename: `07_Bot_Memory_&_Skills/${projectId}.md`,
+    content: markdown,
+    contentType: 'text/markdown; charset=utf-8'
+  });
+  return res.storage === 'cloudflare-r2';
 }
 
 export async function runAutonomousPipeline(topic, botRole = 'Research & Strategy Bot') {
