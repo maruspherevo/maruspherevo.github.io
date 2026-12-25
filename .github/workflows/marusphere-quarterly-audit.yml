@@ -1,0 +1,46 @@
+name: MaruSphere Quarterly Rules & Standards Audit ($0)
+
+on:
+  # Runs every 3 months: Jan 1, Apr 1, Jul 1, Oct 1 at 02:00 UTC (10:00 AM PHT)
+  schedule:
+    - cron: '0 2 1 1,4,7,10 *'
+  # Safe manual trigger — defaults to dry_run=true so you can test with zero database writes!
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run only (true = safe test, no Supabase writes)'
+        required: true
+        type: boolean
+        default: true
+      force_quarterly_report:
+        description: 'Queue all reachable domains for quarterly review (only when dry_run=false)'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  quarterly-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run MaruSphere Quarterly Rules Monitor ($0 Free Tier)
+        env:
+          DRY_RUN: ${{ inputs.dry_run != false && 'true' || 'false' }}
+          FORCE_QUARTERLY_REPORT: ${{ inputs.force_quarterly_report == true && 'true' || 'false' }}
+          MS_CONCURRENCY: '3'
+          MAX_TASKS_PER_RUN: '10'
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          OWNER_USER_ID: ${{ secrets.OWNER_USER_ID }}
+        run: node worker/quarterly_rules_monitor.mjs
