@@ -2,7 +2,7 @@
 // Pure Node.js 24+ (zero npm installs required)
 // Schedule: Every 30 minutes via GitHub Actions (free tier)
 // Zero-Waste Rule: Empty queue = 0 AI tokens spent!
-
+import { logTokenUsage } from './token_logger.mjs';
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const OWNER_USER_ID = process.env.OWNER_USER_ID || '';
@@ -370,6 +370,7 @@ async function runWithSmartRouter(task, usageToday, finalPrompt, imageObj = null
       console.log(`→ Routing task "${task.id}" (${task.task_type || 'general'}${imageObj ? '+vision' : ''}) to ${p.name}...`);
       const out = await callProvider(id, finalPrompt, imageObj);
       usageToday.calls[id] = used + 1;
+      await logTokenUsage({ provider: id, promptTokens: out.tokens || 0, completionTokens: 0 });
       usageToday.tokens[id] = Number(usageToday.tokens?.[id] || 0) + out.tokens;
       usageToday.totalCalls = Number(usageToday.totalCalls || 0) + 1;
       usageToday.totalTokens = Number(usageToday.totalTokens || 0) + out.tokens;
